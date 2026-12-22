@@ -1,0 +1,9 @@
+# Permitir apenas código; bloquear planilhas, snapshots, dados e segredos.
+*
+!/.gitignore
+!/README.md
+!/index.html
+!/iniciar.bat
+!/assets/
+!/assets/styles.css
+!/assets/app.js
