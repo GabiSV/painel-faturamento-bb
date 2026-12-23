@@ -145,6 +145,7 @@ function update(){
  if(currentPage==='queue') renderQueue();
  if(currentPage==='diagnostic') renderDiagnostic();
  if(currentPage==='import') renderSources();
+ if(currentPage==='performance' && typeof renderPerformance==='function')renderPerformance();
 }
 function renderOverview(){
  const n=filtered.length, stages=stageNames.map((_,i)=>count(filtered,r=>r.stage===i)), p=priorities.map((_,i)=>count(filtered,r=>r.priority===i));
@@ -191,7 +192,7 @@ function renderQueue(){
  $('queueSummary').innerHTML='<span><strong>'+N(queueRows.length)+'</strong> NPJ na fila</span><span><strong>'+N(knownValue)+'</strong> com valor de causa informado</span><span><strong>'+N(count(queueRows,r=>r.age===null))+'</strong> sem data Gecobi</span>';
  $('queueBody').innerHTML=slice.length?slice.map(r=>'<tr><td><button class="table-action" data-key="'+E(r.key)+'">'+E(r.key)+'</button><div class="mini">'+N(r.rows)+' linha(s) BB</div></td><td>'+E(r.lot)+'<div class="mini">'+E(r.legal)+'</div></td><td>'+label(stageNames[r.stage],stageClasses[r.stage])+'</td><td>'+E(priorities[r.priority][0])+'</td><td class="num">'+E(M(r.value))+'</td><td>'+E(r.g?.[2]||'—')+'<div class="mini">'+E(r.g?.[3]||'')+'</div></td><td>'+E(day(r.g?.[4]))+' · '+E(formatAge(r.age))+'<div class="mini">'+E(r.g?.[6]||'Sem operador Gecobi')+'</div></td><td>'+label(r.link,r.link==='Exato'?'teal':r.accepted?'amber':'gray')+(r.stage===6?'<div class="mini">'+E(r.reason)+'</div>':'')+'</td></tr>').join(''):'<tr><td colspan="8" class="empty">Nenhum NPJ corresponde aos filtros.</td></tr>';
  $('pagerLabel').textContent=queueRows.length?'Página '+N(queuePage+1)+' de '+N(pages)+' · '+N(queuePage*pageSize+1)+'–'+N(Math.min(queueRows.length,(queuePage+1)*pageSize))+' de '+N(queueRows.length):'Sem resultados';
- $('prevPage').disabled=queuePage===0;$('nextPage').disabled=queuePage>=pages-1;$('exportCSV').disabled=!queueRows.length;
+ $('prevPage').disabled=queuePage===0;$('nextPage').disabled=queuePage>=pages-1;$('exportCSV').disabled=!queueRows.length||(typeof shared!=='undefined'&&shared.role==='visualizador');
 }
 function renderDiagnostic(){
  const n=filtered.length,linked=filtered.filter(r=>r.accepted>0),valid=filtered.filter(r=>r.valid),no=count(filtered,r=>!r.gRows),multi=count(filtered,r=>r.gRows&&r.lots.size>1),unknown=count(filtered,r=>r.gRows&&r.lots.size<=1&&r.gUnknown);
@@ -222,7 +223,7 @@ function renderAudit(){
 function renderSources(){
  $('sourceDetails').innerHTML=[['bb','Analítico BB',state.bb.length,model.bbKeys],['gec','Analítico Gecobi',state.gec.length,model.gKeys]].map(([k,n,c,u])=>'<div class="data-detail"><h3>'+E(n)+'</h3><p>'+E(state.sources[k])+'</p><p style="margin-top:6px"><strong>'+N(c)+'</strong> linhas · <strong>'+N(u)+'</strong> chaves válidas distintas</p></div>').join('');
 }
-const pageInfo={overview:['Visão executiva','Identifique gargalos e direcione a operação para oportunidades de resultado.'],queue:['Fila de atuação','NPJ acionáveis com contexto, prioridade e exportação da lista de trabalho.'],diagnostic:['Diagnóstico da operação','Confira integridade, cobertura e categorias pendentes do CRM.'],import:['Importação & critérios','Importe as duas bases brutas, sem fórmulas.']};
+const pageInfo={performance:['Performance & metas','Acompanhe sinais operacionais, metas e oportunidades da carteira.'],overview:['Visão executiva','Identifique gargalos e direcione a operação para oportunidades de resultado.'],queue:['Fila de atuação','NPJ acionáveis com contexto, prioridade e exportação da lista de trabalho.'],diagnostic:['Diagnóstico da operação','Confira integridade, cobertura e categorias pendentes do CRM.'],import:['Metodologia','Conheça o cruzamento, indicadores e critérios do painel.']};
 function showPage(page){
  currentPage=page;document.querySelectorAll('.page').forEach(e=>e.classList.toggle('hidden',e.id!==page));
  document.querySelectorAll('.nav button').forEach(e=>{e.classList.toggle('active',e.dataset.page===page);if(e.dataset.page===page)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current')});
@@ -571,52 +572,27 @@ $('dropZone').ondragover=e=>{e.preventDefault();$('dropZone').classList.add('dra
 $('dropZone').ondragleave=()=>$('dropZone').classList.remove('drag');
 $('dropZone').ondrop=e=>{e.preventDefault();$('dropZone').classList.remove('drag');droppedFiles=[...e.dataTransfer.files];status(droppedFiles.map(f=>f.name).join('\n')||'Nenhum arquivo selecionado.')};
 $('doImport').onclick=async()=>{
+ if(document.body.dataset.mode==='demo-static'){status('Importação indisponível na demonstração pública.','error');return;}
  const files=droppedFiles||[...$('files').files];if(!files.length){status('Selecione pelo menos um arquivo XLSX, CSV ou TSV.','error');return}
  $('doImport').disabled=true;status('Lendo e validando arquivos…');
  try{
   await new Promise(r=>setTimeout(r,25));const imported={};
   for(const file of files){status('Processando '+file.name+'…');await new Promise(r=>setTimeout(r,0));for(const d of await parseInput(file)){if(imported[d.type])throw Error('Mais de uma versão do mesmo analítico foi encontrada. Selecione somente uma base BB e uma Gecobi.');imported[d.type]=d}}
-  if(!Object.keys(imported).length)throw Error('Nenhum analítico reconhecido.');
+  if(!imported.bb||!imported.gec)throw Error('Selecione as duas bases completas. Nenhuma atualização será parcial.');
   const next={...state,sources:{...state.sources}};for(const k of Object.keys(imported)){next[k]=imported[k].rows;next.sources[k]=imported[k].name}
   const prior=state;state=next;
-  try{buildModel();initFilters();resetQueue();update()}catch(e){state=prior;buildModel();initFilters();update();throw e}
+  try{buildModel()}catch(e){state=prior;buildModel();throw e}
+  state=prior;buildModel();
+  await publishSnapshot(next);
   const msgs=Object.keys(imported).map(k=>(k==='bb'?'BB':'Gecobi')+': '+N(imported[k].rows.length)+' linhas importadas.');
   if(!imported.bb||!imported.gec)msgs.push('A outra base foi mantida. Confirme que são do mesmo período.');
   if(model.auditBBCnt)msgs.push('Auditoria: '+N(model.auditBBDiff)+' linhas BB com diferença frente às marcações salvas; veja Diagnóstico.');
    if(model.badG)msgs.push('Atenção: '+N(model.badG)+' linhas Gecobi com categorias ainda não mapeadas. Consulte Diagnóstico.');
    if(!state.bb.length||!state.gec.length)msgs.push('Importe as duas bases para calcular os indicadores.');
-  msgs.push('Atualização concluída. Salve uma cópia HTML para manter os dados.');status(msgs.join('\n'),'ok');
+  msgs.push('Atualização publicada no banco compartilhado. Os demais usuários recebem a nova versão automaticamente.');status(msgs.join('\n'),'ok');
  }catch(e){status('Importação cancelada. As bases anteriores foram preservadas.\n'+(e?.message||e),'error')}
  finally{$('doImport').disabled=false}
 };
-$('saveSnapshot').onclick=async()=>{
- const button=$('saveSnapshot');button.disabled=true;
- try{
-  const clone=document.documentElement.cloneNode(true);
-  const stylesheet=document.getElementById('panelStyles');
-  if(stylesheet){
-   const response=await fetch(stylesheet.href);
-   if(!response.ok)throw Error('Não foi possível ler o CSS.');
-   const style=document.createElement('style');style.textContent=await response.text();
-   clone.querySelector('#panelStyles').replaceWith(style);
-  }
-  const source=document.getElementById('panelScript');
-  if(source?.src){
-   const response=await fetch(source.src);
-   if(!response.ok)throw Error('Não foi possível ler o JavaScript.');
-   const script=document.createElement('script');script.textContent=await response.text();
-   clone.querySelector('#panelScript').replaceWith(script);
-  }
-  clone.querySelector('#seed').textContent=JSON.stringify(state).replace(/</g,'\\u003c');
-  clone.querySelector('#detailDialog').removeAttribute('open');
-  clone.querySelector('#importStatus').textContent='As bases salvas nesta cópia estão carregadas.';
-  clone.querySelector('#importStatus').className='status';
-  clone.querySelector('#doImport').removeAttribute('disabled');
-  clone.querySelector('#saveSnapshot').removeAttribute('disabled');
-  saveFile('<!doctype html>\n'+clone.outerHTML,'Painel_Carteira_BB_atualizado.html','text/html;charset=utf-8');
-  status('Cópia local gerada. Não envie este HTML com dados reais ao GitHub.','ok');
- }catch(e){status('Não foi possível gerar a cópia. Abra o painel por um servidor local ou Codespaces e tente novamente. '+(e?.message||e),'error')}
- finally{button.disabled=false}
-};
+$('saveSnapshot').disabled=true;
 buildModel();initFilters();showPage('overview');
 
