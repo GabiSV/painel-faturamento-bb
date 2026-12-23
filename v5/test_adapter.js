@@ -1,0 +1,49 @@
+"use strict";
+// Testes de integração do adaptador de autenticação e dados com respostas simuladas.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+let elements=new Map(), remote={state:{bb:[],gec:[],sources:{}},goals:[],version:0,revision:0,updated_at:null}, role='admin';
+let handlers={},poll,reloads=0,calls=[];
+const $=id=>{
+ if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:id==='operationalShell',classList:{remove(){}},addEventListener(event,fn){handlers[id+':'+event]=fn;}});
+ return elements.get(id);
+};
+const ctx=vm.createContext({document:{getElementById:$,body:{dataset:{mode:'supabase-dev'}}},window:{PAINEL_CONFIG:{url:'https://mock.supabase.co',publishableKey:'sb_publishable_fake'}},$,location:{reload(){reloads++}},setInterval(fn){poll=fn},confirm:()=>true, Date,console,buildModel(){},initFilters(){},update(){},resetQueue(){},setOptions(){},fetch:async(url,opt)=>{
+ const body=JSON.parse(opt.body); calls.push({url, auth:opt.headers.Authorization,body});
+ let p,ok=true,status=200;
+ if(url.includes('/auth/v1/token?'))p={access_token:'mock-token',refresh_token:'mock-refresh',expires_in:3600,user:{email:'teste@example.invalid'}};
+ else if(url.endsWith('/painel_version'))p={version:remote.version,role};
+ else if(url.endsWith('/painel_import')){
+  if(role==='visualizador'){p={code:'42501'};ok=false;status=403;}
+  else{remote={...remote,state:body.p_state,version:remote.version+1,revision:remote.revision+1};p={...remote,role};}
+ }
+ else if(url.endsWith('/painel_goals')){
+  if(role!=='admin'){p={code:'42501'};ok=false;status=403;}
+  else{remote={...remote,goals:body.p_goals,version:remote.version+1};p={...remote,role};}
+ }else if(url.endsWith('/painel_snapshot'))p={...remote,role};
+ else if(url.endsWith('/auth/v1/logout'))p={};
+ return {ok,status,json:async()=>p};
+}});
+(async()=>{
+ vm.runInContext('let state={};',ctx);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'operacional/assets/shared.js'),'utf8'),ctx);
+ $('email').value='teste@example.invalid';$('password').value='mock-password';
+ await handlers['supabaseLogin:submit']({preventDefault(){}});
+ assert.equal($('operationalShell').hidden,false);
+ assert.equal($('password').value,'');
+ assert.equal($('goalEditor').hidden,false);
+ assert.equal($('importShortcut').hidden,false);
+ assert.equal(calls[0].auth,undefined);
+ assert.equal(calls[1].auth,'Bearer mock-token');
+ await vm.runInContext('publishSnapshot({bb:[[1]],gec:[[2]],sources:{}})',ctx);
+ assert.equal(remote.revision,1);
+ await vm.runInContext("submitGoals([{scope:'lot',name:'Demo',metric:'cpc',target:2}])",ctx);
+ assert.equal(remote.goals.length,1);
+ role='visualizador';await poll();
+ assert.equal($('importShortcut').hidden,true);
+ assert.equal($('goalEditor').hidden,true);
+ await assert.rejects(vm.runInContext('publishSnapshot({})',ctx),/perfil/);
+ await assert.rejects(vm.runInContext("api('/api/import',{state:{},revision:1})",ctx),/autorizado/);
+ await $('logout').onclick();
+ assert.equal(reloads,1);
+ console.log('OK — adaptador: autenticação, token, publicação, metas, mudança de perfil, bloqueio simulado e logout.');
+})().catch(e=>{console.error(e);process.exitCode=1});
