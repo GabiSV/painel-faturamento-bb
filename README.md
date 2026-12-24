@@ -1,4 +1,4 @@
-# Painel Estratégico de Faturamento BB — V4
+# Painel Estratégico de Faturamento BB — V5 DEV
 
 Demonstração pública da solução de inteligência operacional e gestão de carteira, com dados **inteiramente fictícios**.
 
@@ -16,7 +16,7 @@ Demonstração pública da solução de inteligência operacional e gestão de c
 - `assets/app.js`: cálculo e visualização dos indicadores.
 - `assets/shared.js`: modo de demonstração e apresentação de metas.
 
-O GitHub Pages disponibiliza apenas a demonstração estática da branch `main`. Não há login operacional, persistência de bases reais ou alterações compartilhadas neste endereço. O protótipo operacional V4 (API Python + SQLite, autenticação e permissões) é mantido separadamente; será implantado somente em infraestrutura corporativa autorizada.
+A demonstração pública continua disponível na raiz. A área [operacional de teste](https://gabisv.github.io/painel-faturamento-bb/operacional/) usa autenticação individual e um banco Supabase privado de desenvolvimento. Ela é exclusiva para dados fictícios, com perfis de administrador, assistente e visualizador. O código da migração e os procedimentos de acesso estão em `v5/`. O ambiente corporativo deverá ser provisionado e autorizado pela empresa.
 
 Não envie planilhas reais, bancos de dados, cópias HTML com dados internos, credenciais ou informações de clientes a este repositório. A demonstração não representa faturamento real ou produtividade individual: os dados e as metas são inventados para ilustrar a solução.
 
