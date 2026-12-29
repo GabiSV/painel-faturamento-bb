@@ -160,7 +160,7 @@ function renderOverview(){
   metric('CPC registrado',P(cC,n),N(cC)+' NPJ · sinal CRM','blue'),
   metric('Vínculo com Gecobi',P(matches,n),N(matches)+' NPJ com FATURA correspondente','teal')
  ].join('');
- $('stageBars').innerHTML=stageNames.map((k,i)=>barRow(k,stages[i],n,stageColors[i],'stage:'+i,P(stages[i],n))).join('');
+ $('stageBars').innerHTML=stageNames.map((k,i)=>barRow(k,stages[i],n,stageColors[i],'stage:'+i)).join('');
  $('priorityList').innerHTML=priorities.slice(0,5).map(([name,desc,c],i)=>'<button class="priority-row" data-action="priority:'+i+'"><span class="stripe" style="background:'+c+'"></span><span><strong>'+E(name)+'</strong><small>'+E(desc)+'</small></span><span class="quantity">'+N(p[i])+'<small>NPJ</small></span></button>').join('');
  const lots=group(filtered,r=>r.lot).map(([k,v])=>{const rr=filtered.filter(r=>r.lot===k);return [E(k),N(v),N(count(rr,r=>r.stage===0)),P(count(rr,r=>known(r,1)),v),P(count(rr,r=>known(r,2)),v),P(count(rr,r=>known(r,4)),v),N(count(rr,r=>known(r,8))),N(count(rr,r=>r.priority===1)),N(count(rr,r=>r.priority===0)),P(count(rr,r=>r.accepted>0),v)]});
  $('lotTable').innerHTML=safeTable(['Lote','NPJ','Sem ação','Acionamento','Alô','CPC','Acordo','Avançar negociação','Validar acordo','Vínculo Gecobi'],lots);
