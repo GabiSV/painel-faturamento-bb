@@ -12,7 +12,7 @@ function clearSession(message){
 }
 // Corresponde à validação do par em painel_private.validate_snapshot.
 let readingFiles=false;
-const importRowLimit=100000;
+const importRowLimit=150000;
 const importByteLimit=20*1024*1024;
 function importSummary(next){
  const bb=next?.bb?.length||0, crm=next?.gec?.length||0;
@@ -20,7 +20,7 @@ function importSummary(next){
  const lines=n=>fmt(n)+(n===1?' linha':' linhas');
  const summary='BB: '+lines(bb)+' · CRM: '+lines(crm)+' · Total: '+fmt(bb+crm)+'.';
  if(!bb||!crm)throw Error(summary+' Selecione as duas bases com pelo menos uma linha de dados em cada.');
- if(bb+crm>importRowLimit)throw Error(summary+' O limite é de 100.000 linhas somando as duas bases. Nada foi enviado. Confira o período e as linhas extras das exportações.');
+ if(bb+crm>importRowLimit)throw Error(summary+' O limite é de '+fmt(importRowLimit)+' linhas somando as duas bases. Nada foi enviado. Confira o período e as linhas extras das exportações.');
  // O JSONB do PostgreSQL inclui espaços e pode ser maior que o JSON compacto do navegador.
  if(new Blob([JSON.stringify(next)]).size>importByteLimit)throw Error(summary+' As bases processadas ultrapassam 20 MiB. Nada foi enviado. Revise o período das exportações.');
  return summary;
@@ -32,7 +32,8 @@ function importError(res,p){
  const msg=p?.message;
  if(msg==='Importe duas bases entre 1 e 50.000 linhas')return 'O servidor ainda usa o limite anterior de 50.000 linhas por base. Recarregue o painel antes de tentar novamente.';
  if(msg==='Carga superior ao limite da demonstração')return 'Os dados processados no banco excederam o limite de 20 MiB. Revise o período das exportações.';
- if(msg==='As duas bases juntas ultrapassam 100.000 linhas.'||msg==='Importe as duas bases com pelo menos uma linha de dados em cada.')return msg;
+ if(msg==='As duas bases juntas ultrapassam 100.000 linhas.')return 'O servidor ainda está na versão de 100.000 linhas. Recarregue o painel e confira a versão antes de tentar novamente.';
+ if(msg==='As duas bases juntas ultrapassam 150.000 linhas.'||msg==='Importe as duas bases com pelo menos uma linha de dados em cada.')return msg;
  if(msg==='Data CRM inválida')return 'Confira as datas de acionamento do CRM. Há uma data inválida.';
  if(msg==='Chaves inválidas')return 'Confira as chaves das duas bases. Não foram encontradas chaves válidas em ambas.';
  if(msg==='Campo CRM inválido'||msg==='Linha CRM inválida')return 'Verifique o layout do CRM, os horários e os tamanhos dos campos.';

@@ -10,11 +10,14 @@ begin
  select jsonb_build_object('bb',jsonb_build_array(b),'gec',jsonb_agg(g)) into s from generate_series(1,50001);
  saida:=painel_private.validate_snapshot(s);
  if jsonb_array_length(saida->'gec')<>50001 then raise exception 'Base maior foi cortada'; end if;
- s:=jsonb_build_object('bb',(select jsonb_agg(b) from generate_series(1,50000)),'gec',s->'gec');
+ select jsonb_build_object('bb',(select jsonb_agg(b) from generate_series(1,38802)),'gec',jsonb_agg(g)) into s from generate_series(1,64548);
+ saida:=painel_private.validate_snapshot(s);
+ if jsonb_array_length(saida->'bb')<>38802 or jsonb_array_length(saida->'gec')<>64548 then raise exception 'Carga de 103.350 linhas incompleta'; end if;
+ s:=jsonb_build_object('bb',(select jsonb_agg(b) from generate_series(1,50001)),'gec',(select jsonb_agg(g) from generate_series(1,100000)));
  begin
-  perform painel_private.validate_snapshot(s); raise exception 'Aceitou mais de 100.000 linhas';
+  perform painel_private.validate_snapshot(s); raise exception 'Aceitou mais de 150.000 linhas';
  exception when invalid_parameter_value then
-  if position('100.000' in sqlerrm)=0 then raise; end if;
+  if position('150.000' in sqlerrm)=0 then raise; end if;
  end;
 end;
 $limites$;

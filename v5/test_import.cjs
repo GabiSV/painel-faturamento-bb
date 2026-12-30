@@ -42,8 +42,12 @@ async function check(pattern){
  choose('secondFile');choose('files',fileCRM);await check(/Falta a base BB/);
  choose('files',fileCRM,fileBB);await check(/Nada foi enviado/);
  confirmar=false;await get('doImport').onclick();assert.match(get('importStatus').textContent,/cancelada/);assert.equal(imports.length,1);
- choose('files',fileBB,new File([crm+'\n','876000;TESTE;;2026-12-01;Demo\n'.repeat(100000)],'grande.csv'));
- await check(/100\.001.*100\.000/);
+ choose('files',new File([bb+'\n','876;A;Ativo;Civil;Teste;Ativo;100\n'.repeat(38802)],'carteira.csv'),
+  new File([crm+'\n','876000;TESTE;;2026-12-01;Demo\n'.repeat(64548)],'crm.csv'));
+ await check(/38\.802.*64\.548.*103\.350/);
+ assert.equal(get('importStatus').className,'status ok');
+ choose('files',fileBB,new File([crm+'\n','876000;TESTE;;2026-12-01;Demo\n'.repeat(150000)],'grande.csv'));
+ await check(/150\.001.*150\.000/);
  choose('files',fileBB,fileCRM);run("shared.role='visualizador';permissionUI()");
  assert.ok(get('checkImport').disabled);assert.ok(get('doImport').disabled);
  await check(/perfil não pode/);await get('doImport').onclick();assert.equal(imports.length,1);

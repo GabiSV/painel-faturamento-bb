@@ -39,8 +39,8 @@ const ctx=vm.createContext({Blob,document:{getElementById:$,body:{dataset:{mode:
  const rpcCount=()=>calls.filter(c=>c.url.endsWith('/painel_import')).length;
  const before=rpcCount();
  assert.match(vm.runInContext('importSummary({bb:[[]],gec:Array(50001).fill([])})',ctx),/50\.001/);
- assert.match(vm.runInContext('importSummary({bb:Array(85000).fill([]),gec:Array(15000).fill([])})',ctx),/100\.000/);
- await assert.rejects(vm.runInContext('publishSnapshot({bb:Array(50001).fill([]),gec:Array(50000).fill([])})',ctx),/100\.001.*100\.000/);
+ assert.match(vm.runInContext('importSummary({bb:Array(85000).fill([]),gec:Array(65000).fill([])})',ctx),/150\.000/);
+ await assert.rejects(vm.runInContext('publishSnapshot({bb:Array(50001).fill([]),gec:Array(100000).fill([])})',ctx),/150\.001.*150\.000/);
  await assert.rejects(vm.runInContext('publishSnapshot({bb:[],gec:[[1]]})',ctx),/duas bases/);
  await assert.rejects(vm.runInContext("publishSnapshot({bb:[['x'.repeat(20*1024*1024)]],gec:[[1]]})",ctx),/20 MiB/);
  assert.equal(rpcCount(),before);
