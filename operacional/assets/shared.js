@@ -10,13 +10,44 @@ function clearSession(message){
  if(!$('operationalShell').hidden){location.reload();return;}
  loginMessage(message||'Faça login novamente.');
 }
+// Corresponde à validação do par em painel_private.validate_snapshot.
+const importRowLimit=100000;
+const importByteLimit=20*1024*1024;
+function importSummary(next){
+ const bb=next?.bb?.length||0, crm=next?.gec?.length||0;
+ const fmt=n=>n.toLocaleString('pt-BR');
+ const summary='BB: '+fmt(bb)+' linhas · CRM: '+fmt(crm)+' linhas · Total: '+fmt(bb+crm)+'.';
+ if(!bb||!crm)throw Error(summary+' Selecione as duas bases com pelo menos uma linha de dados em cada.');
+ if(bb+crm>importRowLimit)throw Error(summary+' O limite é de 100.000 linhas somando as duas bases. Nada foi enviado. Confira o período e as linhas extras das exportações.');
+ // O JSONB do PostgreSQL inclui espaços e pode ser maior que o JSON compacto do navegador.
+ if(new Blob([JSON.stringify(next)]).size>importByteLimit)throw Error(summary+' As bases processadas ultrapassam 20 MiB. Nada foi enviado. Revise o período das exportações.');
+ return summary;
+}
+function importError(res,p){
+ if(res.status===413)return 'O servidor não aceitou o tamanho do envio. Confira o volume das duas bases.';
+ if(p?.code==='57014')return 'O servidor excedeu o tempo de validação. Recarregue a página e confira a última carga antes de tentar novamente.';
+ if(p?.code!=='22023')return '';
+ const msg=p?.message;
+ if(msg==='Importe duas bases entre 1 e 50.000 linhas')return 'O servidor ainda usa o limite anterior de 50.000 linhas por base. Recarregue o painel antes de tentar novamente.';
+ if(msg==='Carga superior ao limite da demonstração')return 'Os dados processados no banco excederam o limite de 20 MiB. Revise o período das exportações.';
+ if(msg==='As duas bases juntas ultrapassam 100.000 linhas.'||msg==='Importe as duas bases com pelo menos uma linha de dados em cada.')return msg;
+ if(msg==='Data CRM inválida')return 'Confira as datas de acionamento do CRM. Há uma data inválida.';
+ if(msg==='Chaves inválidas')return 'Confira as chaves das duas bases. Não foram encontradas chaves válidas em ambas.';
+ if(msg==='Campo CRM inválido'||msg==='Linha CRM inválida')return 'Verifique o layout do CRM, os horários e os tamanhos dos campos.';
+ if(msg==='Dimensão BB inválida'||msg==='Linha BB inválida')return 'Verifique o layout BB, as chaves e os tamanhos dos campos.';
+ return 'Confira as colunas e os formatos das duas bases. O servidor recusou a validação.';
+}
 async function request(path,body,token){
  if(!configured())throw Error('Ambiente ainda não configurado.');
  const headers={'apikey':cfg.publishableKey,'Content-Type':'application/json'};
  if(token)headers.Authorization='Bearer '+token;
  const res=await fetch(cfg.url+path,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
  const p=await res.json().catch(()=>null);
- if(!res.ok){const err=Error(res.status===401?'Sessão inválida ou credenciais incorretas.':res.status===403||p?.code==='42501'?'Seu perfil não está autorizado a realizar esta ação.':p?.code==='40001'?'Outra atualização ocorreu. Recarregue a página antes de tentar novamente.':p?.code==='22023'?'A carga ou meta não atende aos requisitos definidos.':'Não foi possível concluir a solicitação.');err.status=res.status;err.code=p?.code;throw err;}
+ if(!res.ok){
+  const detail=path==='/rest/v1/rpc/painel_import'?importError(res,p):'';
+  const err=Error(detail||(res.status===401?'Sessão inválida ou credenciais incorretas.':res.status===403||p?.code==='42501'?'Seu perfil não está autorizado a realizar esta ação.':p?.code==='40001'?'Outra atualização ocorreu. Recarregue a página antes de tentar novamente.':p?.code==='22023'?'A carga ou meta não atende aos requisitos definidos.':'Não foi possível concluir a solicitação.'));
+  err.status=res.status;err.code=p?.code;throw err;
+ }
  return p;
 }
 function setSession(p){
@@ -69,8 +100,16 @@ function permissionUI(){
 }
 async function publishSnapshot(next){
  if(!['admin','assistente'].includes(shared.role))throw Error('Seu perfil não pode importar.');
- if(!confirm('Confirme: estas duas bases são inteiramente fictícias e substituem a última carga de teste.'))throw Error('Atualização cancelada.');
- busy=true;try{const p=await api('/api/import',{state:next,revision:shared.revision});applyPayload(p);resetQueue();update();}finally{busy=false;}
+ const summary=importSummary(next);
+ if(!confirm(summary+'\n\nConfirme: estas duas bases são inteiramente fictícias e substituem a última carga de teste.'))throw Error('Atualização cancelada.');
+ $('importStatus').textContent=summary+' Validando no servidor…';
+ busy=true;
+ try{
+  let p;
+  try{p=await api('/api/import',{state:next,revision:shared.revision});}
+  catch(e){throw Error(summary+' '+e.message);}
+  applyPayload(p);resetQueue();update();
+ }finally{busy=false;}
 }
 function renderPerformance(){
  if(typeof $!=='function'||!$('goalTable'))return;

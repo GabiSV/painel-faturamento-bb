@@ -7,7 +7,7 @@ const $=id=>{
  if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:id==='operationalShell',classList:{remove(){}},addEventListener(event,fn){handlers[id+':'+event]=fn;}});
  return elements.get(id);
 };
-const ctx=vm.createContext({document:{getElementById:$,body:{dataset:{mode:'supabase-dev'}}},window:{PAINEL_CONFIG:{url:'https://mock.supabase.co',publishableKey:'sb_publishable_fake'}},$,location:{reload(){reloads++}},setInterval(fn){poll=fn},confirm:()=>true, Date,console,buildModel(){},initFilters(){},update(){},resetQueue(){},setOptions(){},fetch:async(url,opt)=>{
+const ctx=vm.createContext({Blob,document:{getElementById:$,body:{dataset:{mode:'supabase-dev'}}},window:{PAINEL_CONFIG:{url:'https://mock.supabase.co',publishableKey:'sb_publishable_fake'}},$,location:{reload(){reloads++}},setInterval(fn){poll=fn},confirm:()=>true, Date,console,buildModel(){},initFilters(){},update(){},resetQueue(){},setOptions(){},fetch:async(url,opt)=>{
  const body=JSON.parse(opt.body); calls.push({url, auth:opt.headers.Authorization,body});
  let p,ok=true,status=200;
  if(url.includes('/auth/v1/token?'))p={access_token:'mock-token',refresh_token:'mock-refresh',expires_in:3600,user:{email:'teste@example.invalid'}};
@@ -35,6 +35,21 @@ const ctx=vm.createContext({document:{getElementById:$,body:{dataset:{mode:'supa
  assert.equal(calls[0].auth,undefined);
  assert.equal(calls[1].auth,'Bearer mock-token');
  await vm.runInContext('publishSnapshot({bb:[[1]],gec:[[2]],sources:{}})',ctx);
+ // A carga é integral: ambas preenchidas, limite compartilhado, sem publicar cortes.
+ const rpcCount=()=>calls.filter(c=>c.url.endsWith('/painel_import')).length;
+ const before=rpcCount();
+ assert.match(vm.runInContext('importSummary({bb:[[]],gec:Array(50001).fill([])})',ctx),/50\.001/);
+ assert.match(vm.runInContext('importSummary({bb:Array(85000).fill([]),gec:Array(15000).fill([])})',ctx),/100\.000/);
+ await assert.rejects(vm.runInContext('publishSnapshot({bb:Array(50001).fill([]),gec:Array(50000).fill([])})',ctx),/100\.001.*100\.000/);
+ await assert.rejects(vm.runInContext('publishSnapshot({bb:[],gec:[[1]]})',ctx),/duas bases/);
+ await assert.rejects(vm.runInContext("publishSnapshot({bb:[['x'.repeat(20*1024*1024)]],gec:[[1]]})",ctx),/20 MiB/);
+ assert.equal(rpcCount(),before);
+ assert.match(vm.runInContext("importError({status:400},{code:'22023',message:'Carga superior ao limite da demonstração'})",ctx),/20 MiB/);
+ assert(!vm.runInContext("importError({status:400},{code:'22023',message:'contato-privado'})",ctx).includes('contato-privado'));
+ ctx.confirm=()=>false;
+ await assert.rejects(vm.runInContext('publishSnapshot({bb:[[1]],gec:[[2]]})',ctx),/cancelada/);
+ assert.equal(rpcCount(),before);
+ ctx.confirm=()=>true;
  assert.equal(remote.revision,1);
  await vm.runInContext("submitGoals([{scope:'lot',name:'Demo',metric:'cpc',target:2}])",ctx);
  assert.equal(remote.goals.length,1);

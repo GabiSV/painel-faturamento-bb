@@ -1,5 +1,23 @@
 -- Run only in a disposable DEV project. Everything is rolled back.
 begin;
+-- Exercita apenas o validador privado, sem publicar estes registros sintéticos.
+do $limites$
+declare
+ b jsonb:='["999000","Teste","Ativo","Civil","Teste","A",10,null,"",""]';
+ g jsonb:='["999000","","TESTE","","2026-12-01","10:00","Demo",0,"","999000",null]';
+ s jsonb; saida jsonb;
+begin
+ select jsonb_build_object('bb',jsonb_build_array(b),'gec',jsonb_agg(g)) into s from generate_series(1,50001);
+ saida:=painel_private.validate_snapshot(s);
+ if jsonb_array_length(saida->'gec')<>50001 then raise exception 'Base maior foi cortada'; end if;
+ s:=jsonb_build_object('bb',(select jsonb_agg(b) from generate_series(1,50000)),'gec',s->'gec');
+ begin
+  perform painel_private.validate_snapshot(s); raise exception 'Aceitou mais de 100.000 linhas';
+ exception when invalid_parameter_value then
+  if position('100.000' in sqlerrm)=0 then raise; end if;
+ end;
+end;
+$limites$;
 insert into auth.users(id,aud,role,email,created_at,updated_at)
 values
 ('20000000-0000-4000-8000-000000000001','authenticated','authenticated','admin-test-bb@example.invalid',now(),now()),

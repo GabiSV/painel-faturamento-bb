@@ -74,9 +74,11 @@ begin
  or jsonb_typeof(p_state->'gec') is distinct from 'array'
  then raise exception 'Estrutura inválida' using errcode='22023'; end if;
  b:=p_state->'bb'; g:=p_state->'gec';
- -- Limite deliberadamente conservador da demonstração. Reavaliar volume na empresa.
- if jsonb_array_length(b) not between 1 and 50000 or jsonb_array_length(g) not between 1 and 50000
- then raise exception 'Importe duas bases entre 1 e 50.000 linhas' using errcode='22023'; end if;
+ -- As duas bases disputam o mesmo orçamento: 100 mil linhas e 20 MiB por carga.
+ if jsonb_array_length(b)=0 or jsonb_array_length(g)=0
+ then raise exception 'Importe as duas bases com pelo menos uma linha de dados em cada uma.' using errcode='22023'; end if;
+ if jsonb_array_length(b)+jsonb_array_length(g)>100000
+ then raise exception 'As duas bases juntas ultrapassam 100.000 linhas.' using errcode='22023'; end if;
  if octet_length(p_state::text)>20*1024*1024 then raise exception 'Carga superior ao limite da demonstração' using errcode='22023'; end if;
  for x in select value from jsonb_array_elements(b) loop
   if jsonb_typeof(x) is distinct from 'array' then raise exception 'Linha BB inválida' using errcode='22023'; end if;
