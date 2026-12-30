@@ -566,32 +566,80 @@ async function parseInput(file){
  throw Error('Formato não suportado: '+file.name+'. Use .xlsx, .csv ou .tsv.');
 }
 let droppedFiles=null;
-function status(text,type=''){const el=$('importStatus');el.className='status'+(type?' '+type:'');el.textContent=text}
-$('files').onchange=()=>{droppedFiles=null;status([...$('files').files].map(f=>f.name).join('\n')||'Nenhum arquivo selecionado.')};
+function status(text,type=''){
+ const el=$('importStatus');el.className='status'+(type?' '+type:'');el.textContent=text;
+ if(type)el.scrollIntoView?.({block:'nearest'});
+}
+function selectedFiles(){
+ return droppedFiles||[...($('files').files||[]),...($('secondFile').files||[])];
+}
+function selectionChanged(){
+ const n=selectedFiles().length;
+ status(!n?'Nenhum arquivo selecionado.':n===1?'1 arquivo selecionado. Se ele contém apenas uma base, adicione a outra no campo vazio.':N(n)+' arquivos selecionados. Clique em “Conferir sem enviar”.');
+}
+for(const id of ['files','secondFile'])$(id).onchange=()=>{droppedFiles=null;selectionChanged()};
 $('dropZone').ondragover=e=>{e.preventDefault();$('dropZone').classList.add('drag')};
 $('dropZone').ondragleave=()=>$('dropZone').classList.remove('drag');
-$('dropZone').ondrop=e=>{e.preventDefault();$('dropZone').classList.remove('drag');droppedFiles=[...e.dataTransfer.files];status(droppedFiles.map(f=>f.name).join('\n')||'Nenhum arquivo selecionado.')};
-$('doImport').onclick=async()=>{
- const files=droppedFiles||[...$('files').files];if(!files.length){status('Selecione pelo menos um arquivo XLSX, CSV ou TSV.','error');return}
- $('doImport').disabled=true;status('Lendo e validando arquivos…');
+$('dropZone').ondrop=e=>{
+ e.preventDefault();$('dropZone').classList.remove('drag');
+ if(readingFiles)return;
+ droppedFiles=[...e.dataTransfer.files];$('files').value='';$('secondFile').value='';
+ selectionChanged();
+};
+function readCounts(imported){
+ return 'BB: '+(imported.bb?N(imported.bb.rows.length)+' linha'+(imported.bb.rows.length===1?'':'s'):'não reconhecido')+' · CRM: '+(imported.gec?N(imported.gec.rows.length)+' linha'+(imported.gec.rows.length===1?'':'s'):'não reconhecido')+'.';
+}
+async function processFiles(checkOnly){
+ if(readingFiles)return;
+ if(!['admin','assistente'].includes(shared.role)){status('Seu perfil não pode importar.','error');return}
+ const files=selectedFiles();
+ if(!files.length){status('Selecione um XLSX com as duas abas ou um arquivo BB e um CRM.','error');return}
+ if(files.length>2){status('Há mais de dois arquivos. Selecione apenas o par BB e CRM.','error');return}
+ const imported={};let step='Leitura',sent=false;
+ readingFiles=true;
+ for(const id of ['files','secondFile','doImport','checkImport'])$(id).disabled=true;
  try{
-  await new Promise(r=>setTimeout(r,25));const imported={};
-  for(const file of files){status('Processando '+file.name+'…');await new Promise(r=>setTimeout(r,0));for(const d of await parseInput(file)){if(imported[d.type])throw Error('Mais de uma versão do mesmo analítico foi encontrada. Selecione somente uma base BB e uma Gecobi.');imported[d.type]=d}}
-  if(!imported.bb||!imported.gec)throw Error('Selecione as duas bases completas. Nenhuma atualização será parcial.');
-  const next={...state,sources:{...state.sources}};for(const k of Object.keys(imported)){next[k]=imported[k].rows;next.sources[k]=imported[k].name}
+  for(const [i,file] of files.entries()){
+   step='Arquivo '+(i+1)+' de '+files.length;
+   status(step+' · Lendo no navegador…');await new Promise(r=>setTimeout(r,25));
+   for(const d of await parseInput(file)){
+    if(imported[d.type])throw Error('Base '+(d.type==='bb'?'BB':'CRM')+' duplicada. Selecione somente uma de cada.');
+    imported[d.type]=d;
+   }
+  }
+  step='Conferência';
+  if(!imported.bb||!imported.gec)throw Error('Falta a base '+(imported.bb?'CRM (Gecobi)':'BB')+'. Use o campo vazio para adicionar a segunda planilha ou selecione as duas juntas.');
+  const next={bb:imported.bb.rows,gec:imported.gec.rows,sources:{bb:imported.bb.name,gec:imported.gec.name}};
+  const summary=importSummary(next);
+  if(checkOnly){
+   status('Conferência local concluída. '+summary+'\nAs duas bases foram reconhecidas. Nada foi enviado nem substituído. A validação final ocorre ao importar.','ok');
+   return;
+  }
+  step='Cruzamento';
+  status(summary+' Calculando os vínculos…');await new Promise(r=>setTimeout(r,0));
   const prior=state;state=next;
   try{buildModel()}catch(e){state=prior;buildModel();throw e}
   state=prior;buildModel();
-  await publishSnapshot(next);
-  const msgs=Object.keys(imported).map(k=>(k==='bb'?'BB':'Gecobi')+': '+N(imported[k].rows.length)+' linhas importadas.');
-  if(!imported.bb||!imported.gec)msgs.push('A outra base foi mantida. Confirme que são do mesmo período.');
+  step='Publicação';await publishSnapshot(next);sent=true;
+  const msgs=Object.keys(imported).map(k=>(k==='bb'?'BB':'Gecobi')+': '+N(imported[k].rows.length)+(imported[k].rows.length===1?' linha importada.':' linhas importadas.'));
+
   if(model.auditBBCnt)msgs.push('Auditoria: '+N(model.auditBBDiff)+' linhas BB com diferença frente às marcações salvas; veja Diagnóstico.');
    if(model.badG)msgs.push('Atenção: '+N(model.badG)+' linhas Gecobi com categorias ainda não mapeadas. Consulte Diagnóstico.');
-   if(!state.bb.length||!state.gec.length)msgs.push('Importe as duas bases para calcular os indicadores.');
+
   msgs.push('Atualização publicada no banco compartilhado. Os demais usuários recebem a nova versão automaticamente.');status(msgs.join('\n'),'ok');
- }catch(e){status('Importação cancelada. As bases anteriores foram preservadas.\n'+(e?.message||e),'error')}
- finally{$('doImport').disabled=false}
-};
+ }catch(e){
+  const msg=String(e?.message||e);
+  const title=step==='Publicação'?(sent?'Atualização recebida. Recarregue para conferir a versão.':'Importação não concluída. Confira a última carga antes de repetir.'):'Conferência interrompida. Nada foi enviado.';
+  const counts=msg.startsWith('BB: ')&&msg.includes(' · CRM: ')?'':readCounts(imported)+'\n';
+  status(title+'\n'+step+': '+counts+msg,'error');
+ }finally{
+  readingFiles=false;
+  const allow=['admin','assistente'].includes(shared.role);
+  for(const id of ['files','secondFile','doImport','checkImport'])$(id).disabled=!allow;
+ }
+}
+$('checkImport').onclick=()=>processFiles(true);
+$('doImport').onclick=()=>processFiles(false);
 $('saveSnapshot').disabled=true;
 buildModel();initFilters();showPage('overview');
 

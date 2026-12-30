@@ -11,12 +11,14 @@ function clearSession(message){
  loginMessage(message||'Faça login novamente.');
 }
 // Corresponde à validação do par em painel_private.validate_snapshot.
+let readingFiles=false;
 const importRowLimit=100000;
 const importByteLimit=20*1024*1024;
 function importSummary(next){
  const bb=next?.bb?.length||0, crm=next?.gec?.length||0;
  const fmt=n=>n.toLocaleString('pt-BR');
- const summary='BB: '+fmt(bb)+' linhas · CRM: '+fmt(crm)+' linhas · Total: '+fmt(bb+crm)+'.';
+ const lines=n=>fmt(n)+(n===1?' linha':' linhas');
+ const summary='BB: '+lines(bb)+' · CRM: '+lines(crm)+' · Total: '+fmt(bb+crm)+'.';
  if(!bb||!crm)throw Error(summary+' Selecione as duas bases com pelo menos uma linha de dados em cada.');
  if(bb+crm>importRowLimit)throw Error(summary+' O limite é de 100.000 linhas somando as duas bases. Nada foi enviado. Confira o período e as linhas extras das exportações.');
  // O JSONB do PostgreSQL inclui espaços e pode ser maior que o JSON compacto do navegador.
@@ -90,7 +92,7 @@ function permissionUI(){
  const allow=['admin','assistente'].includes(shared.role);
  $('sessionInfo').textContent=shared.username+' · '+(isDemo()?'modo fictício':shared.role);
  $('dropZone').hidden=!allow; $('importShortcut').hidden=!allow;
- $('saveSnapshot').hidden=true; $('doImport').disabled=!allow;
+ $('saveSnapshot').hidden=true; $('doImport').disabled=!allow||readingFiles; $('checkImport').disabled=!allow||readingFiles;
  $('goalEditor').hidden=shared.role!=='admin';
  $('logout').hidden=isDemo();
  if(!allow)$('importStatus').textContent=isDemo()?'Demonstração somente leitura. Nenhum dado interno é acessado.':'Seu perfil tem permissão de leitura. Solicite atualização a um administrador ou assistente.';
@@ -101,7 +103,7 @@ function permissionUI(){
 async function publishSnapshot(next){
  if(!['admin','assistente'].includes(shared.role))throw Error('Seu perfil não pode importar.');
  const summary=importSummary(next);
- if(!confirm(summary+'\n\nConfirme: estas duas bases são inteiramente fictícias e substituem a última carga de teste.'))throw Error('Atualização cancelada.');
+ if(!confirm(summary+'\n\nConfirme: estas duas bases são inteiramente fictícias e substituem a última carga de teste.'))throw Error(summary+' Atualização cancelada na confirmação. Nada foi enviado.');
  $('importStatus').textContent=summary+' Validando no servidor…';
  busy=true;
  try{
